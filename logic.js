@@ -301,6 +301,41 @@
     return names[d.getUTCDay()] + ', ' + pad(Number(p[2])) + '.' + pad(Number(p[1])) + '.';
   }
 
+  function dayLabelShort(day, today) {
+    var l = dayLabel(day, today);
+    if (l === 'Heute' || l === 'Gestern') return l;
+    return l.replace(/^(\w{2})\w*,\s*/, '$1 ');
+  }
+
+  function clock(iso) {
+    var d = new Date(iso);
+    return pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+
+  /* Abend-Galerie: nur Getränke mit Foto, angezweifelte fehlen. */
+  function galleryVisible(drinks, memberCount) {
+    return (drinks || []).filter(function (d) {
+      return d.photo_path && !isDisputed((d.drink_flags || []).length, memberCount || 1);
+    });
+  }
+
+  function galleryDays(drinks, memberCount) {
+    var counts = {};
+    galleryVisible(drinks, memberCount).forEach(function (d) { counts[d.party_day] = (counts[d.party_day] || 0) + 1; });
+    return Object.keys(counts).sort().reverse().map(function (day) { return { day: day, count: counts[day] }; });
+  }
+
+  function galleryPick(days, selected) {
+    for (var i = 0; i < days.length; i++) { if (days[i].day === selected) return selected; }
+    return days.length ? days[0].day : null;
+  }
+
+  function galleryItems(drinks, day, memberCount) {
+    return galleryVisible(drinks, memberCount)
+      .filter(function (d) { return d.party_day === day; })
+      .sort(function (a, b) { return a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0; });
+  }
+
   function validGroupName(s) {
     var n = String(s == null ? '' : s).trim();
     return n.length >= 2 && n.length <= 40 ? n : null;
@@ -498,6 +533,11 @@
     isNetworkError: isNetworkError,
     RECENT_SHOWN: RECENT_SHOWN,
     dayLabel: dayLabel,
+    dayLabelShort: dayLabelShort,
+    clock: clock,
+    galleryDays: galleryDays,
+    galleryPick: galleryPick,
+    galleryItems: galleryItems,
     validGroupName: validGroupName,
     myRank: myRank,
     rememberDrink: rememberDrink,

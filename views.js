@@ -343,12 +343,47 @@
     '</article>';
   }
 
+  var FEED_MODES = [{ value: 'feed', label: 'Verlauf' }, { value: 'gallery', label: 'Galerie' }];
+
+  /* ---------- Abend-Galerie ---------- */
+  function galleryView(state) {
+    var head = seg('feedmode', 'mode', FEED_MODES, 'gallery');
+    if (state.offline) return '<div class="stack">' + head + '<div class="empty">Die Galerie braucht Netz.<br><span class="muted">Sobald du online bist, geht es weiter.</span></div></div>';
+    if (state.galError) return '<div class="stack">' + head + '<div class="empty">' + esc(state.galError) + '<br><button class="btn" data-action="reload-gallery">Erneut laden</button></div></div>';
+    if (!state.galDrinks) return '<div class="stack">' + head + '<div class="empty">Lade Galerie…</div></div>';
+    var members = (state.members || []).length || 1;
+    var days = Logic.galleryDays(state.galDrinks, members);
+    if (!days.length) return '<div class="stack">' + head + '<div class="empty">Noch keine Fotos.<br><span class="muted">Jedes Getränk mit Foto landet hier.</span></div></div>';
+    var today = Logic.partyDay(state.now || new Date());
+    var sel = Logic.galleryPick(days, state.galDay);
+    var items = Logic.galleryItems(state.galDrinks, sel, members);
+    var people = {};
+    items.forEach(function (d) { people[d.user_id] = true; });
+    var np = Object.keys(people).length;
+    var chips = '<div class="gal-days" role="group">' + days.map(function (x) {
+      return '<button type="button" class="chip' + (x.day === sel ? ' on' : '') + '" data-action="gal-day" data-day="' + esc(x.day) + '">' +
+        esc(Logic.dayLabelShort(x.day, today)) + '<small>' + x.count + (x.count === 1 ? ' Foto' : ' Fotos') + '</small></button>';
+    }).join('') + '</div>';
+    var tiles = items.map(function (d, i) {
+      var name = d.profiles && d.profiles.display_name ? d.profiles.display_name : '?';
+      return '<button type="button" class="gal-tile' + (i % 7 === 0 && items.length > 3 ? ' big' : '') + '" data-action="gal-open" data-i="' + i + '" aria-label="' + esc('Foto von ' + name + ' groß') + '">' +
+        '<img data-path="' + esc(d.photo_path) + '" alt="" loading="lazy">' +
+        '<span class="av sm gal-by" style="--c:' + Logic.colorFor(d.user_id) + '">' + esc(Logic.initial(name)) + '</span></button>';
+    }).join('');
+    return '<div class="stack">' + head + chips +
+      '<p class="gal-sum"><b>' + esc(Logic.dayLabel(sel, today)) + '</b> · ' + items.length + (items.length === 1 ? ' Foto' : ' Fotos') + ' von ' + np + (np === 1 ? ' Person' : ' Personen') + '</p>' +
+      '<div class="gal-grid">' + tiles + '</div>' +
+      '<p class="tiny muted center">Alle Mitglieder der Gruppe sehen diese Fotos. Angezweifelte Fotos fehlen hier.</p></div>';
+  }
+
   function feedView(state) {
+    if (state.feedMode === 'gallery') return galleryView(state);
+    var modeSeg = seg('feedmode', 'mode', FEED_MODES, 'feed');
     var list = state.drinks || [];
     var gidNow = state.group ? state.group.id : null;
     var pend = (state.pending || []).filter(function (i) { return !i.failed && i.groupId === gidNow; });
     if (!list.length && !pend.length) {
-      return '<div class="empty">Noch keine Getränke.<br><span class="muted">Das erste geht aufs Haus: Plus antippen.</span></div>';
+      return '<div class="stack">' + modeSeg + '<div class="empty">Noch keine Getränke.<br><span class="muted">Das erste geht aufs Haus: Plus antippen.</span></div></div>';
     }
     var todayDay = Logic.partyDay(state.now || new Date());
     var lastDay = null;
@@ -357,7 +392,7 @@
       lastDay = d.party_day;
       return head + feedItem(d, state);
     }).join('');
-    return '<div class="stack feed">' + pend.map(pendingCard).join('') + items +
+    return '<div class="stack feed">' + modeSeg + pend.map(pendingCard).join('') + items +
       '<p class="tiny muted center">Zweifelst du ein Foto an, tippe auf die Flagge. Mit genug Meldungen zählt das Getränk nicht.</p></div>';
   }
 
@@ -619,6 +654,7 @@
     pendingBar: pendingBar,
     pendingCard: pendingCard,
     feedView: feedView,
+    galleryView: galleryView,
     mapView: mapView,
     mapPopup: mapPopup,
     groupView: groupView,

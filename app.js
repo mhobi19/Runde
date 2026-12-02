@@ -19,7 +19,8 @@
     today: { points: 0, grams: 0, count: 0 },
     tab: 'rank', period: 'heute', mapPeriod: 'woche',
     now: new Date(), authMode: 'login', log: null, loadToken: 0, prefs: null, adminOpen: false, manageOpen: false,
-    pending: [], offline: false, rankMode: 'board', statsDrinks: null, statsError: null
+    pending: [], offline: false, rankMode: 'board', statsDrinks: null, statsError: null,
+    feedMode: 'feed', galDrinks: null, galDay: null, galError: null
   };
   var CACHE_KEY = 'runde_cache';
   var flushing = false;
@@ -512,6 +513,55 @@
     if (state.tab === 'rank' && state.rankMode === 'stats') render(true);
   }
 
+  /* ---------- Abend-Galerie ---------- */
+  var gal = { list: [], i: 0 };
+
+  async function loadGallery() {
+    if (!state.group || state.offline || !sb) return;
+    var gid = state.group.id;
+    state.galError = null;
+    try {
+      var r = await sb.from('drinks')
+        .select('id,user_id,party_day,photo_path,name,volume_ml,points,created_at,profiles!drinks_user_id_fkey(display_name),drink_flags(user_id)')
+        .eq('group_id', gid).order('created_at', { ascending: false }).limit(1000);
+      if (r.error) throw r.error;
+      if (!state.group || state.group.id !== gid) return;
+      state.galDrinks = r.data || [];
+    } catch (e) {
+      logError('Galerie laden', e);
+      state.galError = humanError(e);
+    }
+    if (state.tab === 'feed' && state.feedMode === 'gallery') render(true);
+  }
+
+  function galItems() {
+    var members = state.members.length || 1;
+    var days = Logic.galleryDays(state.galDrinks || [], members);
+    return Logic.galleryItems(state.galDrinks || [], Logic.galleryPick(days, state.galDay), members);
+  }
+
+  function showLightbox(url, cap, nav) {
+    var lb = $('lightbox');
+    lb.querySelector('img').src = url;
+    var c = $('lightbox-cap');
+    c.textContent = cap || '';
+    c.hidden = !cap;
+    Array.prototype.forEach.call(lb.querySelectorAll('.lb-nav'), function (b) { b.hidden = !nav; });
+    lb.hidden = false;
+  }
+
+  function openGal(i) {
+    var list = gal.list;
+    if (!list.length) return;
+    var idx = (i + list.length) % list.length;
+    var d = list[idx];
+    var c = photoCache[d.photo_path];
+    if (!c) { toast('Foto lädt noch. Bitte kurz warten.'); return; }
+    gal.i = idx;
+    var name = d.profiles && d.profiles.display_name ? d.profiles.display_name : '?';
+    showLightbox(c.url, name + ' · ' + Logic.drinkLabel(d) + ' · ' + Logic.clock(d.created_at) + ' Uhr · ' + (idx + 1) + ' von ' + list.length, list.length > 1);
+  }
+
   function renderGroupSelect() {
     var sel = $('group-select');
     if (!state.groups.length) {
@@ -532,6 +582,7 @@
     try { localStorage.setItem('runde_group', g.id); } catch (e) { logError('localStorage schreiben', e); }
     state.members = []; state.drinks = []; state.board = []; state.mapDrinks = [];
     state.statsDrinks = null; state.statsError = null;
+    state.galDrinks = null; state.galDay = null; state.galError = null;
     state.today = { points: 0, grams: 0, count: 0 };
     renderGroupSelect();
     render(false);
@@ -568,6 +619,7 @@
       state.now = now;
       render(!!soft);
       if (state.rankMode === 'stats' && !soft) loadStats();
+      if (state.tab === 'feed' && state.feedMode === 'gallery' && !soft) loadGallery();
     } catch (e) {
       logError('Daten laden', e);
       if (!soft) toast(humanError(e), 'bad');
@@ -651,6 +703,10 @@
     view.innerHTML = html;
     view.scrollTop = soft ? scroll : 0;
     hydratePhotos(view);
+    if (state.tab === 'feed' && state.feedMode === 'gallery') {
+      var onChip = view.querySelector('.gal-days .chip.on');
+      if (onChip && onChip.scrollIntoView) onChip.scrollIntoView({ inline: 'center', block: 'nearest' });
+    }
   }
 
   function leaveMap() {
@@ -1090,6 +1146,7 @@
     try { localStorage.removeItem('runde_group'); } catch (e) { logError('localStorage entfernen', e); }
     state.members = []; state.drinks = []; state.board = []; state.mapDrinks = [];
     state.today = { points: 0, grams: 0, count: 0 };
+    state.statsDrinks = null; state.galDrinks = null; state.galDay = null;
     state.group = null;
     await loadGroups();
     state.group = state.groups[0] || null;
@@ -1184,9 +1241,18 @@
     'zoom': function (t) {
       var c = photoCache[t.getAttribute('data-path')];
       if (!c) return;
-      $('lightbox').querySelector('img').src = c.url;
-      $('lightbox').hidden = false;
+      showLightbox(c.url, '', false);
     },
+    'feedmode': function (t) {
+      state.feedMode = t.getAttribute('data-mode') === 'gallery' ? 'gallery' : 'feed';
+      render(false);
+      if (state.feedMode === 'gallery') loadGallery();
+    },
+    'reload-gallery': function () { state.galError = null; state.galDrinks = null; render(true); loadGallery(); },
+    'gal-day': function (t) { state.galDay = t.getAttribute('data-day'); render(false); },
+    'gal-open': function (t) { gal.list = galItems(); openGal(parseInt(t.getAttribute('data-i'), 10)); },
+    'gal-prev': function () { openGal(gal.i - 1); },
+    'gal-next': function () { openGal(gal.i + 1); },
     'zoom-close': function () { $('lightbox').hidden = true; },
     'flag': function (t) {
       if (!window.confirm('Dieses Getränk anzweifeln? Mit genug Meldungen zählt es nicht mehr.')) return;
@@ -1253,7 +1319,7 @@
     'logout': async function () {
       var r = await sb.auth.signOut();
       if (r.error) logError('Abmelden', r.error);
-      state.session = null; state.uid = null; state.group = null; state.groups = []; state.pending = []; state.statsDrinks = null;
+      state.session = null; state.uid = null; state.group = null; state.groups = []; state.pending = []; state.statsDrinks = null; state.galDrinks = null;
       clearCache();
       showAuth();
     }

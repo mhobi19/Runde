@@ -492,6 +492,28 @@ a.btn{text-decoration:none}
 .leaflet-popup-content-wrapper{border-radius:20px}
 
 @media (prefers-reduced-motion:reduce){.lg-spin,.pod-crown{animation:none}#view.anim .pod-step{animation:none}}
+
+/* ---------- Abend-Galerie ---------- */
+.gal-days{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 6px;margin:0 -2px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.gal-days::-webkit-scrollbar{display:none}
+.gal-days .chip{flex:none;align-items:center;border-radius:16px;padding:8px 16px}
+.gal-sum{margin:0;color:var(--mut);font-size:15px}
+.gal-sum b{color:var(--tx);font-size:17px}
+.gal-grid{display:grid;grid-template-columns:repeat(3,1fr);grid-auto-flow:dense;gap:4px;border-radius:20px;overflow:hidden}
+.gal-tile{position:relative;display:block;aspect-ratio:1;border:0;padding:0;background:var(--s2);cursor:pointer;overflow:hidden}
+.gal-tile.big{grid-column:span 2;grid-row:span 2}
+.gal-tile img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .3s}
+.gal-tile:active img{transform:scale(1.04)}
+.gal-tile::after{content:"";position:absolute;left:0;right:0;bottom:0;height:42%;background:linear-gradient(to top,rgba(6,6,14,.7),transparent);pointer-events:none}
+.gal-tile .gal-by{position:absolute;left:7px;bottom:7px;z-index:1;width:24px;height:24px;font-size:12px;border:2px solid rgba(255,255,255,.85)}
+.gal-tile.big .gal-by{width:30px;height:30px;font-size:14px;left:10px;bottom:10px}
+.lightbox img{max-height:calc(100dvh - 110px)}
+.lb-cap{position:absolute;left:16px;right:16px;bottom:calc(20px + env(safe-area-inset-bottom));margin:0;text-align:center;color:#fff;font-size:14px;text-shadow:0 1px 8px rgba(0,0,0,.8)}
+.lb-nav{position:absolute;top:50%;width:46px;height:46px;margin-top:-23px;border-radius:50%;border:1px solid rgba(255,255,255,.28);background:rgba(10,10,20,.6);color:#fff;display:grid;place-items:center;cursor:pointer}
+.lb-prev{left:10px}
+.lb-next{right:10px}
+.lb-prev .ic{transform:rotate(90deg)}
+.lb-next .ic{transform:rotate(-90deg)}
 </style>
 </head>
 <body>
@@ -585,7 +607,12 @@ a.btn{text-decoration:none}
 </div>
 <input id="file-fallback" type="file" accept="image/*" capture="environment" hidden>
 
-<div id="lightbox" class="lightbox" data-action="zoom-close" hidden><img alt="Foto"></div>
+<div id="lightbox" class="lightbox" data-action="zoom-close" hidden>
+  <img alt="Foto">
+  <button type="button" class="lb-nav lb-prev" data-action="gal-prev" aria-label="Vorheriges Foto" hidden><svg class="ic" aria-hidden="true"><use href="#i-chevron"></use></svg></button>
+  <button type="button" class="lb-nav lb-next" data-action="gal-next" aria-label="Nächstes Foto" hidden><svg class="ic" aria-hidden="true"><use href="#i-chevron"></use></svg></button>
+  <p id="lightbox-cap" class="lb-cap" hidden></p>
+</div>
 <div id="toast" class="toast" role="status" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
